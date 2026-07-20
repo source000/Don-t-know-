@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chatzy</title>
+<style>
+  :root{--bg:#0f1115;--panel:#171a21;--panel2:#1f2330;--text:#e6e8ee;--muted:#8a90a2;--accent:#5b8cff;--danger:#ff5b6e;--sys:#7a8299}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,Segoe UI,Roboto,sans-serif;height:100vh;overflow:hidden}
+  .hidden{display:none !important}
+  /* Join screen */
+  #join{height:100vh;display:flex;align-items:center;justify-content:center}
+  .card{background:var(--panel);padding:32px;border-radius:12px;width:320px;box-shadow:0 8px 30px rgba(0,0,0,.4)}
+  .card h1{margin:0 0 6px;font-size:22px}
+  .card p{color:var(--muted);margin:0 0 18px;font-size:13px}
+  input{width:100%;padding:10px 12px;margin-bottom:10px;border-radius:8px;border:1px solid #2a2f3d;background:var(--panel2);color:var(--text);font-size:14px}
+  button{cursor:pointer;border:none;border-radius:8px;padding:10px 14px;font-size:14px;font-weight:600}
+  .btn-primary{background:var(--accent);color:#fff;width:100%}
+  .err{color:var(--danger);font-size:13px;margin-bottom:8px;min-height:16px}
+  /* Chat layout */
+  #chat{display:flex;height:100vh}
+  #sidebar{width:220px;background:var(--panel);padding:14px;display:flex;flex-direction:column}
+  #sidebar h3{font-size:12px;color:var(--muted);text-transform:uppercase;margin:14px 0 8px}
+  #userlist{list-style:none;padding:0;margin:0;overflow-y:auto;flex:1}
+  #userlist li{display:flex;align-items:center;gap:8px;padding:6px 4px;font-size:14px}
+  .dot{width:8px;height:8px;border-radius:50%;background:#3ddc84;flex-shrink:0}
+  .roomname{font-weight:700;font-size:16px}
+  #linkBtn,#settingsBtn,#leaveBtn{margin-top:6px;background:var(--panel2);color:var(--text);font-size:12px;text-align:left}
+  #main{flex:1;display:flex;flex-direction:column}
+  #topbar{padding:12px 16px;background:var(--panel);border-bottom:1px solid #22262f;font-weight:600}
+  #messages{flex:1;overflow-y:auto;padding:14px}
+  .msg{margin-bottom:10px;max-width:70%}
+  .msg .meta{font-size:11px;color:var(--muted);margin-bottom:2px}
+  .msg .bubble{background:var(--panel2);padding:8px 12px;border-radius:10px;display:inline-block;word-wrap:break-word}
+  .msg img{max-width:220px;border-radius:8px;display:block;margin-top:4px}
+  .msg .del{cursor:pointer;color:var(--danger);font-size:11px;margin-left:8px}
+  .system{color:var(--sys);font-size:12px;text-align:center;margin:8px 0}
+  #inputbar{display:flex;gap:8px;padding:12px;background:var(--panel)}
+  #inputbar input[type=text]{flex:1;margin:0}
+  #inputbar button{background:var(--accent);color:#fff}
+  #imgBtn{background:var(--panel2);color:var(--text)}
+  /* Admin settings modal */
+  #settingsModal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;z-index:20}
+  #settingsModal .card{width:340px;max-width:90vw}
+  .close{float:right;color:var(--muted);cursor:pointer;padding:4px}
+  #menuBtn{display:none;background:var(--panel2);color:var(--text);padding:8px 10px;margin-right:8px}
+
+  /* Mobile */
+  @media (max-width:768px){
+    input,button{font-size:16px} /* prevents iOS auto-zoom on focus */
+    .card{width:88vw;padding:24px}
+    #chat.show{position:relative}
+    #sidebar{position:fixed;top:0;left:0;height:100%;width:78vw;max-width:280px;z-index:15;
+      transform:translateX(-100%);transition:transform .2s ease;box-shadow:2px 0 20px rgba(0,0,0,.5)}
+    #sidebar.open{transform:translateX(0)}
+    #sidebarOverlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:14}
+    #sidebarOverlay.open{display:block}
+    #menuBtn{display:inline-block}
+    #topbar{display:flex;align-items:center}
+    .msg{max-width:88%}
+    #inputbar{padding:10px;gap:6px}
+    #inputbar button{padding:10px 12px}
+    .msg img{max-width:65vw}
+  }
+</style>
+</head>
+<body>
+
+<div id="join">
+  <div class="card">
+    <h1>💬 Chatzy</h1>
+    <p>Enter your details to join the room</p>
+    <div class="err" id="joinErr"></div>
+    <input id="username" placeholder="Username" maxlength="24">
+    <input id="email" placeholder="Email" type="email">
+    <input id="password" placeholder="Room password" type="password">
+    <button class="btn-primary" onclick="join()">Join Chat</button>
+    <p style="margin:12px 0 0;font-size:11px">Tip: adding 3 trailing spaces after your username makes you admin.</p>
+  </div>
+</div>
+
+<div id="chat" class="hidden">
+  <div id="sidebarOverlay" onclick="toggleSidebar(false)"></div>
+  <div id="sidebar">
+    <div class="roomname" id="roomNameLabel">Chatzy Room</div>
+    <button id="linkBtn" onclick="copyLink()">🔗 Copy invite link</button>
+    <button id="settingsBtn" class="hidden" onclick="openSettings()">⚙️ Room settings</button>
+    <button id="leaveBtn" onclick="location.reload()">🚪 Leave</button>
+    <h3>Online — <span id="onlineCount">0</span></h3>
+    <ul id="userlist"></ul>
+  </div>
+  <div id="main">
+    <div id="topbar"><button id="menuBtn" onclick="toggleSidebar()">☰</button><span id="topbarLabel">Chat</span></div>
+    <div id="messages"></div>
+    <div id="inputbar">
+      <button id="imgBtn" onclick="document.getElementById('imgInput').click()">🖼️</button>
+      <input type="file" id="imgInput" accept="image/*" class="hidden" onchange="sendImage(event)">
+      <input type="text" id="msgInput" placeholder="Type a message..." onkeydown="if(event.key==='Enter')sendMsg()">
+      <button onclick="sendMsg()">Send</button>
+    </div>
+  </div>
+</div>
+
+<div id="settingsModal" class="hidden">
+  <div class="card">
+    <span class="close" onclick="closeSettings()">✕</span>
+    <h1>Room Settings</h1>
+    <input id="setRoomName" placeholder="Room name">
+    <input id="setPassword" placeholder="Join password">
+    <button class="btn-primary" onclick="saveSettings()">Save</button>
+    <button style="background:var(--danger);color:#fff;width:100%;margin-top:8px" onclick="if(confirm('Clear all messages?'))socket.emit('admin:clearChat')">🗑️ Clear Chat</button>
+  </div>
+
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+let socket, me = {}, isAdmin = false;
+
+function join(){
+  const username = document.getElementById('username').value;
+  const email = document.getElementById('email').value;
+  const password = document.getElementById('password').value;
+  socket = io();
+  socket.emit('join', { username, email, password }, (res) => {
+    if (res.error) { document.getElementById('joinErr').textContent = res.error; return; }
+    me = { username }; isAdmin = res.isAdmin;
+    document.getElementById('join').classList.add('hidden');
+    document.getElementById('chat').classList.remove('hidden');
+    if (isAdmin) document.getElementById('settingsBtn').classList.remove('hidden');
+    applySettings(res.settings);
+    document.getElementById('messages').innerHTML = '';
+    res.history.forEach(renderMsg);
+    scrollDown();
+  });
+  bindSocketEvents();
+}
+
+function bindSocketEvents(){
+  socket.on('message', renderMsg);
+  socket.on('userlist', (list) => {
+    const ul = document.getElementById('userlist');
+    ul.innerHTML = '';
+    list.forEach(u => {
+      const li = document.createElement('li');
+      li.innerHTML = `<span class="dot"></span>${u.username}${u.isAdmin?' 👑':''}` +
+        (isAdmin && u.username !== me.username ? `<span class="del" style="margin-left:auto" onclick="kick('${u.username}')">kick</span>` : '');
+      ul.appendChild(li);
+    });
+    document.getElementById('onlineCount').textContent = list.length;
+  });
+  socket.on('deleteMsg', (id) => { const el = document.getElementById('m'+id); if (el) el.remove(); });
+  socket.on('clearChat', () => document.getElementById('messages').innerHTML = '');
+  socket.on('settingsUpdated', applySettings);
+  socket.on('kicked', () => { alert('You have been kicked from the room.'); location.reload(); });
+}
+
+function applySettings(s){
+  document.getElementById('roomNameLabel').textContent = s.roomName;
+  document.title = s.roomName + ' — Chatzy';
+}
+
+function renderMsg(m){
+  const box = document.getElementById('messages');
+  const div = document.createElement('div');
+  if (m.type === 'system') {
+    div.className = 'system'; div.textContent = m.text;
+  } else {
+    div.className = 'msg'; div.id = 'm' + m.id;
+    const time = new Date(m.ts).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+    div.innerHTML = `<div class="meta">${m.from} · ${time}${isAdmin?`<span class="del" onclick="delMsg(${m.id})">delete</span>`:''}</div>
+      <div class="bubble">${m.text ? escapeHtml(m.text) : ''}${m.img ? `<img src="${m.img}">` : ''}</div>`;
+  }
+  box.appendChild(div);
+  scrollDown();
+}
+
+function toggleSidebar(force){
+  const sb = document.getElementById('sidebar'), ov = document.getElementById('sidebarOverlay');
+  const open = force !== undefined ? force : !sb.classList.contains('open');
+  sb.classList.toggle('open', open); ov.classList.toggle('open', open);
+}
+function escapeHtml(s){ const d=document.createElement('div'); d.textContent=s; return d.innerHTML; }
+function scrollDown(){ const b=document.getElementById('messages'); b.scrollTop = b.scrollHeight; }
+
+function sendMsg(){
+  const input = document.getElementById('msgInput');
+  if (!input.value.trim()) return;
+  socket.emit('message', { text: input.value });
+  input.value = '';
+}
+function sendImage(e){
+  const file = e.target.files[0]; if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => socket.emit('message', { img: reader.result });
+  reader.readAsDataURL(file);
+}
+function delMsg(id){ socket.emit('admin:deleteMsg', id); }
+function kick(username){ if (confirm(`Kick ${username}?`)) socket.emit('admin:kick', username); }
+function copyLink(){ navigator.clipboard.writeText(location.href); alert('Invite link copied!'); }
+
+function openSettings(){ document.getElementById('settingsModal').classList.remove('hidden'); }
+function closeSettings(){ document.getElementById('settingsModal').classList.add('hidden'); }
+function saveSettings(){
+  const roomName = document.getElementById('setRoomName').value;
+  const joinPassword = document.getElementById('setPassword').value;
+  socket.emit('admin:updateSettings', { roomName, joinPassword });
+  closeSettings();
+}
+</script>
+</body>
+</html>
